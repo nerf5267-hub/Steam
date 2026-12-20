@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Check,
+  Database,
   Download,
   FolderHeart,
   Gamepad2,
@@ -17,15 +18,16 @@ import {
   X,
 } from 'lucide-react';
 import { GameItem, INITIAL_GAMES } from './lib/games-catalog';
+import {
+  deleteCustomGameFromDB,
+  getAllCustomGamesFromDB,
+  saveCustomGameToDB,
+  StoredCustomGame,
+} from './lib/games-storage';
 
 type Tab = 'store' | 'library' | 'upload';
 
 const LIBRARY_STORAGE_KEY = 'steamhtml_library_ids_v1';
-const CUSTOM_GAMES_STORAGE_KEY = 'steamhtml_custom_games_v1';
-
-interface StoredCustomGame extends Omit<GameItem, 'htmlUrl'> {
-  rawHtml: string;
-}
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<Tab>('store');
@@ -45,14 +47,8 @@ export default function App() {
     }
   });
 
-  const [customStoredGames, setCustomStoredGames] = useState<StoredCustomGame[]>(() => {
-    try {
-      const saved = localStorage.getItem(CUSTOM_GAMES_STORAGE_KEY);
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [customStoredGames, setCustomStoredGames] = useState<StoredCustomGame[]>([]);
+  const [isDbLoaded, setIsDbLoaded] = useState(false);
 
   // Форма добавления своей HTML-игры прямо с устройства
   const [uploadTitle, setUploadTitle] = useState('');
@@ -64,6 +60,20 @@ export default function App() {
   const [uploadFileName, setUploadFileName] = useState('');
   const [uploadRawHtml, setUploadRawHtml] = useState('');
   const [uploadSuccessMsg, setUploadSuccessMsg] = useState('');
+  const [isSavingGame, setIsSavingGame] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    getAllCustomGamesFromDB().then((games) => {
+      if (active) {
+        setCustomStoredGames(games);
+        setIsDbLoaded(true);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -73,15 +83,6 @@ export default function App() {
     }
   }, [libraryIds]);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(CUSTOM_GAMES_STORAGE_KEY, JSON.stringify(customStoredGames));
-    } catch (e) {
-      console.error('Ошибка сохранения пользовательских игр:', e);
-    }
-  }, [customStoredGames]);
-
-  // Преобразуем сохранённые custom HTML в рабочие Blob URL
   const customGamesWithUrls: GameItem[] = useMemo(() => {
     return customStoredGames.map((item) => {
       const blob = new Blob([item.rawHtml], { type: 'text/html;charset=utf-8' });
@@ -97,6 +98,17 @@ export default function App() {
   const allGames: GameItem[] = useMemo(() => {
     return [...customGamesWithUrls, ...INITIAL_GAMES];
   }, [customGamesWithUrls]);
+
+  const totalDbSizeText = useMemo(() => {
+    const totalBytes = customStoredGames.reduce(
+      (acc, g) => acc + new Blob([g.rawHtml]).size,
+      0
+    );
+    if (totalBytes < 1024 * 1024) {
+      return `${Math.round(totalBytes / 1024)} КБ`;
+    }
+    return `${(totalBytes / (1024 * 1024)).toFixed(1)} МБ`;
+  }, [customStoredGames]);
 
   const genres = useMemo(() => {
     const set = new Set<string>(['Все']);
@@ -182,58 +194,69 @@ export default function App() {
     reader.readAsText(file, 'utf-8');
   };
 
-  const handleAddCustomGame = (e: React.FormEvent) => {
+  const handleAddCustomGame = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!uploadTitle.trim() || !uploadRawHtml.trim()) return;
+    if (!uploadTitle.trim() || !uploadRawHtml.trim() || isSavingGame) return;
 
-    const newId = `custom-${Date.now()}`;
-    const sizeKb = Math.max(1, Math.round(new Blob([uploadRawHtml]).size / 1024));
+    setIsSavingGame(true);
+    try {
+      const newId = `custom-${Date.now()}`;
+      const byteSize = new Blob([uploadRawHtml]).size;
+      const sizeLabel =
+        byteSize < 1024 * 1024
+          ? `${Math.max(1, Math.round(byteSize / 1024))} КБ`
+          : `${(byteSize / (1024 * 1024)).toFixed(1)} МБ`;
 
-    const newGame: StoredCustomGame = {
-      id: newId,
-      title: uploadTitle.trim(),
-      tagline: uploadTagline.trim() || 'Пользовательская HTML-игра, добавленная в каталог.',
-      description:
-        uploadDescription.trim() ||
-        'Локальная HTML-игра. Можно запускать прямо внутри SteamHTML или скачать одним файлом на любое устройство.',
-      developer: uploadDeveloper.trim() || 'Независимый автор',
-      releaseDate: new Date().toLocaleDateString('ru-RU', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-      }),
-      fileSize: `${sizeKb} КБ`,
-      genre: uploadGenre.trim() || 'HTML-игра',
-      tags: ['HTML', 'Своя игра', uploadGenre.trim() || 'Аркада'],
-      bannerGradient: 'from-[#1b2838] via-[#2a475e] to-[#101822]',
-      downloadFileName: uploadFileName || `${newId}.html`,
-      controls: uploadControls.trim() || 'Мышь / Касания экрана',
-      features: [
-        'Загружено пользователем',
-        'Мгновенный запуск в браузере',
-        'Доступно для скачивания в .html',
-      ],
-      rawHtml: uploadRawHtml,
-    };
+      const newGame: StoredCustomGame = {
+        id: newId,
+        title: uploadTitle.trim(),
+        tagline: uploadTagline.trim() || 'Пользовательская HTML-игра в большом хранилище.',
+        description:
+          uploadDescription.trim() ||
+          'HTML-игра, сохранённая в IndexedDB устройства. Можно запускать прямо внутри SteamHTML или скачать одним файлом.',
+        developer: uploadDeveloper.trim() || 'Независимый автор',
+        releaseDate: new Date().toLocaleDateString('ru-RU', {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+        }),
+        fileSize: sizeLabel,
+        genre: uploadGenre.trim() || 'HTML-игра',
+        tags: ['HTML', 'IndexedDB', uploadGenre.trim() || 'Аркада'],
+        bannerGradient: 'from-[#1b2838] via-[#2a475e] to-[#101822]',
+        downloadFileName: uploadFileName || `${newId}.html`,
+        controls: uploadControls.trim() || 'Мышь / Касания экрана',
+        features: [
+          'Сохранено в большом хранилище IndexedDB',
+          'Мгновенный запуск в браузере без интернета',
+          'Доступно для скачивания в .html',
+        ],
+        rawHtml: uploadRawHtml,
+      };
 
-    setCustomStoredGames((prev) => [newGame, ...prev]);
-    setLibraryIds((prev) => (prev.includes(newId) ? prev : [newId, ...prev]));
+      await saveCustomGameToDB(newGame);
+      setCustomStoredGames((prev) => [newGame, ...prev]);
+      setLibraryIds((prev) => (prev.includes(newId) ? prev : [newId, ...prev]));
 
-    setUploadTitle('');
-    setUploadTagline('');
-    setUploadDescription('');
-    setUploadFileName('');
-    setUploadRawHtml('');
-    setUploadSuccessMsg('Игра добавлена в Магазин и Библиотеку!');
+      setUploadTitle('');
+      setUploadTagline('');
+      setUploadDescription('');
+      setUploadFileName('');
+      setUploadRawHtml('');
+      setUploadSuccessMsg('Игра сохранена в IndexedDB и добавлена в Библиотеку!');
 
-    setTimeout(() => {
-      setUploadSuccessMsg('');
-      setSelectedGameId(newId);
-      setActiveTab('store');
-    }, 800);
+      setTimeout(() => {
+        setUploadSuccessMsg('');
+        setSelectedGameId(newId);
+        setActiveTab('store');
+      }, 700);
+    } finally {
+      setIsSavingGame(false);
+    }
   };
 
-  const handleDeleteCustomGame = (id: string) => {
+  const handleDeleteCustomGame = async (id: string) => {
+    await deleteCustomGameFromDB(id);
     setCustomStoredGames((prev) => prev.filter((g) => g.id !== id));
     setLibraryIds((prev) => prev.filter((item) => item !== id));
     if (selectedGameId === id) setSelectedGameId(null);
@@ -241,24 +264,24 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#1b2838] text-[#c7d5e0] flex flex-col">
-      {/* Верхняя панель навигации в стиле Steam */}
+      {/* Компактная адаптивная шапка Steam */}
       <header className="sticky top-0 z-30 bg-[#171a21] border-b border-[#2a475e]/50 shadow-lg">
-        <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
+        <div className="max-w-6xl mx-auto px-3 sm:px-4 h-14 sm:h-16 flex items-center justify-between gap-2">
           <button
             onClick={() => {
               setSelectedGameId(null);
               setActiveTab('store');
             }}
-            className="flex items-center gap-2.5 text-left group cursor-pointer"
+            className="flex items-center gap-2 text-left shrink-0 cursor-pointer"
           >
-            <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-[#66c0f4] to-[#1a9fff] flex items-center justify-center text-[#171a21] shadow-md">
-              <Gamepad2 className="w-5 h-5 stroke-[2.4]" />
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-gradient-to-br from-[#66c0f4] to-[#1a9fff] flex items-center justify-center text-[#171a21] shadow-md">
+              <Gamepad2 className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2.4]" />
             </div>
             <div>
-              <span className="font-extrabold tracking-wider text-white text-lg block leading-none">
+              <span className="font-extrabold tracking-wider text-white text-sm sm:text-lg block leading-none">
                 STEAM<span className="text-[#66c0f4]">HTML</span>
               </span>
-              <span className="text-[10px] uppercase tracking-widest text-[#8f98a0]">
+              <span className="hidden sm:block text-[10px] uppercase tracking-widest text-[#8f98a0]">
                 Каталог веб-игр
               </span>
             </div>
@@ -270,13 +293,13 @@ export default function App() {
                 setSelectedGameId(null);
                 setActiveTab('store');
               }}
-              className={`px-3 py-2 rounded-md text-xs sm:text-sm font-semibold uppercase tracking-wide flex items-center gap-1.5 transition cursor-pointer ${
+              className={`px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-md text-xs sm:text-sm font-semibold uppercase tracking-wide flex items-center gap-1 transition cursor-pointer ${
                 activeTab === 'store' && !selectedGameId
                   ? 'bg-[#2a475e] text-[#66c0f4]'
                   : 'text-[#b8b6b4] hover:text-white hover:bg-[#2a475e]/40'
               }`}
             >
-              <Store className="w-4 h-4" />
+              <Store className="w-4 h-4 shrink-0" />
               <span>Магазин</span>
             </button>
 
@@ -285,15 +308,15 @@ export default function App() {
                 setSelectedGameId(null);
                 setActiveTab('library');
               }}
-              className={`px-3 py-2 rounded-md text-xs sm:text-sm font-semibold uppercase tracking-wide flex items-center gap-1.5 transition cursor-pointer ${
+              className={`px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-md text-xs sm:text-sm font-semibold uppercase tracking-wide flex items-center gap-1 transition cursor-pointer ${
                 activeTab === 'library' && !selectedGameId
                   ? 'bg-[#2a475e] text-[#66c0f4]'
                   : 'text-[#b8b6b4] hover:text-white hover:bg-[#2a475e]/40'
               }`}
             >
-              <FolderHeart className="w-4 h-4" />
-              <span>Библиотека</span>
-              <span className="ml-0.5 px-1.5 py-0.5 text-[11px] rounded-full bg-[#171a21] text-[#66c0f4]">
+              <FolderHeart className="w-4 h-4 shrink-0" />
+              <span className="hidden xs:inline sm:inline">Библиотека</span>
+              <span className="px-1.5 py-0.5 text-[10px] sm:text-[11px] rounded-full bg-[#171a21] text-[#66c0f4]">
                 {libraryGames.length}
               </span>
             </button>
@@ -303,13 +326,13 @@ export default function App() {
                 setSelectedGameId(null);
                 setActiveTab('upload');
               }}
-              className={`px-3 py-2 rounded-md text-xs sm:text-sm font-semibold uppercase tracking-wide flex items-center gap-1.5 transition cursor-pointer ${
+              className={`px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-md text-xs sm:text-sm font-bold uppercase tracking-wide flex items-center gap-1 transition shrink-0 cursor-pointer ${
                 activeTab === 'upload' && !selectedGameId
-                  ? 'bg-[#5c7e10] text-white'
-                  : 'bg-[#5c7e10]/80 hover:bg-[#5c7e10] text-white'
+                  ? 'bg-[#75b022] text-white'
+                  : 'bg-[#5c7e10] hover:bg-[#75b022] text-white'
               }`}
             >
-              <Upload className="w-4 h-4" />
+              <Upload className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
               <span className="hidden sm:inline">Загрузить HTML</span>
               <span className="sm:hidden">+ HTML</span>
             </button>
@@ -318,10 +341,9 @@ export default function App() {
       </header>
 
       {/* Основной контент */}
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 py-6">
-        {/* СТРАНИЦА КОНКРЕТНОЙ ИГРЫ */}
+      <main className="flex-1 max-w-6xl w-full mx-auto px-3 sm:px-4 py-5 sm:py-6">
         {selectedGame ? (
-          <div className="space-y-6 animate-fadeIn">
+          <div className="space-y-6">
             <button
               onClick={() => setSelectedGameId(null)}
               className="inline-flex items-center gap-2 text-sm text-[#66c0f4] hover:text-white bg-[#171a21]/80 px-3.5 py-2 rounded-md border border-[#2a475e]/60 transition cursor-pointer"
@@ -330,10 +352,9 @@ export default function App() {
               Назад в каталог
             </button>
 
-            {/* Шапка страницы игры */}
             <div className="bg-[#171a21] rounded-xl overflow-hidden border border-[#2a475e]/60 shadow-2xl">
               <div
-                className={`h-48 sm:h-64 bg-gradient-to-r ${selectedGame.bannerGradient} relative flex items-end p-6`}
+                className={`h-48 sm:h-64 bg-gradient-to-r ${selectedGame.bannerGradient} relative flex items-end p-5 sm:p-6`}
               >
                 <div className="absolute inset-0 bg-gradient-to-t from-[#171a21] via-[#171a21]/40 to-transparent" />
                 <div className="relative z-10 flex flex-col sm:flex-row sm:items-end justify-between gap-4 w-full">
@@ -347,7 +368,7 @@ export default function App() {
                       </span>
                       {selectedGame.isCustom && (
                         <span className="px-2 py-0.5 text-xs rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                          Загружено с устройства
+                          Хранилище IndexedDB
                         </span>
                       )}
                     </div>
@@ -361,10 +382,8 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Панель главных действий Steam */}
-              <div className="p-5 sm:p-6 bg-[#101822]/90 border-t border-[#2a475e]/50 flex flex-wrap items-center justify-between gap-4">
-                <div className="flex flex-wrap items-center gap-3">
-                  {/* Кнопка Играть */}
+              <div className="p-4 sm:p-6 bg-[#101822]/90 border-t border-[#2a475e]/50 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
                   <button
                     onClick={() => setPlayingGame(selectedGame)}
                     className="px-5 py-3 rounded-md font-bold text-sm sm:text-base text-white bg-gradient-to-r from-[#75b022] to-[#588a1b] hover:from-[#8ed629] hover:to-[#6aa621] shadow-lg flex items-center gap-2 transition cursor-pointer"
@@ -373,7 +392,6 @@ export default function App() {
                     Играть сейчас
                   </button>
 
-                  {/* Кнопка В библиотеку */}
                   <button
                     onClick={() => toggleLibrary(selectedGame.id)}
                     className={`px-4 py-3 rounded-md font-semibold text-sm flex items-center gap-2 border transition cursor-pointer ${
@@ -395,7 +413,6 @@ export default function App() {
                     )}
                   </button>
 
-                  {/* Кнопка Скачать */}
                   <button
                     onClick={() => handleDownloadGame(selectedGame)}
                     className="px-4 py-3 rounded-md font-semibold text-sm bg-[#1b2838] hover:bg-[#2a475e] text-[#66c0f4] border border-[#2a475e] flex items-center gap-2 transition cursor-pointer"
@@ -411,13 +428,12 @@ export default function App() {
                     className="px-3 py-2 rounded-md text-xs text-red-400 hover:bg-red-950/50 border border-red-900/40 flex items-center gap-1.5 transition cursor-pointer"
                   >
                     <Trash2 className="w-4 h-4" />
-                    Удалить игру
+                    Удалить из базы
                   </button>
                 )}
               </div>
 
-              {/* Описание и характеристики */}
-              <div className="p-6 grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <div className="p-5 sm:p-6 grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <div className="lg:col-span-2 space-y-5">
                   <div>
                     <h2 className="text-sm font-bold uppercase tracking-wider text-[#66c0f4] border-b border-[#2a475e]/60 pb-2 mb-3">
@@ -443,7 +459,6 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Боковая карточка метаданных */}
                 <div className="bg-[#101822] rounded-lg p-4 border border-[#2a475e]/50 space-y-3 h-fit text-sm">
                   <div className="flex justify-between py-1.5 border-b border-[#2a475e]/30">
                     <span className="text-[#8f98a0]">Разработчик:</span>
@@ -485,9 +500,7 @@ export default function App() {
             </div>
           </div>
         ) : activeTab === 'store' ? (
-          /* ВКЛАДКА МАГАЗИН */
           <div className="space-y-6">
-            {/* Поиск и фильтры */}
             <div className="bg-[#171a21] p-4 rounded-xl border border-[#2a475e]/50 flex flex-col sm:flex-row gap-3 justify-between items-stretch sm:items-center">
               <div className="relative flex-1 max-w-md">
                 <Search className="w-4 h-4 text-[#8f98a0] absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -517,7 +530,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* Сетка карточек игр */}
             {filteredGames.length === 0 ? (
               <div className="text-center py-16 bg-[#171a21]/60 rounded-xl border border-[#2a475e]/40">
                 <p className="text-lg text-white font-semibold">Игры не найдены</p>
@@ -535,12 +547,11 @@ export default function App() {
                       onClick={() => setSelectedGameId(game.id)}
                       className="group bg-[#171a21] rounded-xl overflow-hidden border border-[#2a475e]/50 hover:border-[#66c0f4] shadow-lg hover:shadow-[#66c0f4]/10 transition flex flex-col cursor-pointer"
                     >
-                      {/* Обложка */}
                       <div
                         className={`h-36 bg-gradient-to-br ${game.bannerGradient} p-4 flex flex-col justify-between relative`}
                       >
-                        <div className="flex items-center justify-between">
-                          <span className="px-2 py-0.5 text-[11px] font-semibold rounded bg-black/50 text-[#66c0f4] backdrop-blur-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="px-2 py-0.5 text-[11px] font-semibold rounded bg-black/50 text-[#66c0f4]">
                             {game.genre}
                           </span>
                           {inLibrary && (
@@ -554,7 +565,6 @@ export default function App() {
                         </h3>
                       </div>
 
-                      {/* Краткое описание и кнопки */}
                       <div className="p-4 flex-1 flex flex-col justify-between gap-4">
                         <p className="text-xs sm:text-sm text-[#acb2b8] line-clamp-2">
                           {game.tagline}
@@ -604,13 +614,13 @@ export default function App() {
             )}
           </div>
         ) : activeTab === 'library' ? (
-          /* ВКЛАДКА БИБЛИОТЕКА */
           <div className="space-y-5">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h1 className="text-2xl font-extrabold text-white">Моя библиотека</h1>
                 <p className="text-sm text-[#8f98a0]">
-                  Добавленные игры сохраняются в браузере и всегда под рукой
+                  Добавленные игры и большое хранилище IndexedDB ({customStoredGames.length} загруж.,{' '}
+                  {totalDbSizeText})
                 </p>
               </div>
             </div>
@@ -640,7 +650,7 @@ export default function App() {
                       className="flex items-center gap-4 cursor-pointer"
                     >
                       <div
-                        className={`w-16 h-16 rounded-lg bg-gradient-to-br ${game.bannerGradient} flex items-center justify-center shrink-0`}
+                        className={`w-14 h-14 sm:w-16 sm:h-16 rounded-lg bg-gradient-to-br ${game.bannerGradient} flex items-center justify-center shrink-0`}
                       >
                         <Gamepad2 className="w-7 h-7 text-white/90" />
                       </div>
@@ -684,26 +694,42 @@ export default function App() {
             )}
           </div>
         ) : (
-          /* ВКЛАДКА ЗАГРУЗКИ СВОЕГО HTML-ФАЙЛА */
-          <div className="max-w-2xl mx-auto bg-[#171a21] p-6 rounded-xl border border-[#2a475e]/60 shadow-xl">
-            <h1 className="text-2xl font-extrabold text-white mb-1">Загрузить HTML-игру</h1>
-            <p className="text-sm text-[#8f98a0] mb-6">
-              Выбери готовый <code className="text-[#66c0f4]">.html</code> файл с телефона или ПК —
-              у игры сразу появится своя страница, кнопка скачивания и запуск в браузере.
-            </p>
+          <div className="max-w-2xl mx-auto bg-[#171a21] p-5 sm:p-6 rounded-xl border border-[#2a475e]/60 shadow-xl space-y-5">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h1 className="text-xl sm:text-2xl font-extrabold text-white mb-1">
+                  Загрузить HTML-игру
+                </h1>
+                <p className="text-xs sm:text-sm text-[#8f98a0]">
+                  Игры сохраняются в большое хранилище <span className="text-[#66c0f4]">IndexedDB</span>{' '}
+                  (поддерживает десятки и сотни мегабайт, включая 3D-игры с текстурами).
+                </p>
+              </div>
+              <div className="px-3 py-1.5 rounded-lg bg-[#101822] border border-[#2a475e] text-right shrink-0">
+                <div className="flex items-center gap-1 text-[11px] text-[#66c0f4] font-semibold">
+                  <Database className="w-3.5 h-3.5" />
+                  <span>IndexedDB</span>
+                </div>
+                <div className="text-xs text-white font-bold">
+                  {isDbLoaded ? `${customStoredGames.length} игр • ${totalDbSizeText}` : '...'}
+                </div>
+              </div>
+            </div>
 
             <form onSubmit={handleAddCustomGame} className="space-y-4">
               <div>
                 <label className="block text-xs font-bold uppercase text-[#66c0f4] mb-1.5">
                   1. Файл игры (.html) *
                 </label>
-                <label className="flex flex-col items-center justify-center p-6 border-2 border-dashed border-[#2a475e] hover:border-[#66c0f4] rounded-lg bg-[#101822] cursor-pointer transition">
+                <label className="flex flex-col items-center justify-center p-6 border-2 border-dashed border-[#2a475e] hover:border-[#66c0f4] rounded-lg bg-[#101822] cursor-pointer transition text-center">
                   <Upload className="w-7 h-7 text-[#66c0f4] mb-2" />
                   <span className="text-sm font-medium text-white">
-                    {uploadFileName ? `Выбран файл: ${uploadFileName}` : 'Нажми, чтобы выбрать .html файл'}
+                    {uploadFileName
+                      ? `Выбран файл: ${uploadFileName}`
+                      : 'Нажми, чтобы выбрать .html файл'}
                   </span>
                   <span className="text-xs text-[#8f98a0] mt-1">
-                    Поддерживаются однофайловые HTML5 / Canvas / Three.js игры
+                    Без лимита в 5 МБ — подходят тяжёлые Three.js / Canvas / офлайн-игры
                   </span>
                   <input
                     type="file"
@@ -804,10 +830,10 @@ export default function App() {
 
               <button
                 type="submit"
-                disabled={!uploadRawHtml}
+                disabled={!uploadRawHtml || isSavingGame}
                 className="w-full py-3 rounded-md font-bold text-white bg-gradient-to-r from-[#75b022] to-[#588a1b] hover:from-[#8ed629] hover:to-[#6aa621] disabled:opacity-40 transition cursor-pointer"
               >
-                Опубликовать игру в SteamHTML
+                {isSavingGame ? 'Сохранение в IndexedDB...' : 'Опубликовать игру в SteamHTML'}
               </button>
             </form>
           </div>
@@ -817,15 +843,15 @@ export default function App() {
       {/* МОДАЛЬНОЕ ОКНО ЗАПУСКА HTML-ИГРЫ */}
       {playingGame && (
         <div className="fixed inset-0 z-50 bg-black/90 flex flex-col">
-          <div className="h-12 bg-[#171a21] border-b border-[#2a475e] px-4 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Gamepad2 className="w-5 h-5 text-[#66c0f4]" />
-              <span className="font-bold text-white text-sm sm:text-base">
+          <div className="h-12 bg-[#171a21] border-b border-[#2a475e] px-3 sm:px-4 flex items-center justify-between">
+            <div className="flex items-center gap-2 min-w-0">
+              <Gamepad2 className="w-5 h-5 text-[#66c0f4] shrink-0" />
+              <span className="font-bold text-white text-sm sm:text-base truncate">
                 {playingGame.title}
               </span>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 shrink-0">
               <button
                 onClick={() => handleDownloadGame(playingGame)}
                 className="px-2.5 py-1.5 rounded bg-[#2a475e] hover:bg-[#3b6280] text-xs text-white flex items-center gap-1 cursor-pointer"
