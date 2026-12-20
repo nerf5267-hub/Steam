@@ -1,0 +1,878 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Теннис - Новогодний турнир</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        body {
+            background-color: #0b1329;
+            color: #ffffff;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            overflow-x: hidden;
+            padding: 12px;
+            position: relative;
+        }
+
+        /* Падающий снег */
+        .snowflake {
+            position: fixed;
+            top: -10px;
+            background: #ffffff;
+            border-radius: 50%;
+            opacity: 0.8;
+            pointer-events: none;
+            animation: fall linear infinite;
+            z-index: 1;
+        }
+
+        @keyframes fall {
+            0% { transform: translateY(-10px) translateX(0); }
+            50% { transform: translateY(50vh) translateX(15px); }
+            100% { transform: translateY(105vh) translateX(-15px); }
+        }
+
+        .container {
+            width: 100%;
+            max-width: 420px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            z-index: 2;
+            padding-bottom: 20px;
+        }
+
+        /* Верхняя панель */
+        .header-card {
+            background: #151f38;
+            border: 1px solid #233154;
+            border-radius: 16px;
+            padding: 12px 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .title-block h1 {
+            font-size: 20px;
+            font-weight: 700;
+            color: #ffffff;
+        }
+
+        .title-block p {
+            font-size: 13px;
+            color: #7b8cae;
+            margin-top: 2px;
+        }
+
+        .stats-block {
+            display: flex;
+            gap: 8px;
+        }
+
+        .stat-badge {
+            background: #1e2c4f;
+            border: 1px solid #2d3f6d;
+            border-radius: 12px;
+            padding: 6px 12px;
+            text-align: center;
+            min-width: 65px;
+        }
+
+        .stat-badge .label {
+            font-size: 10px;
+            color: #8fa2cd;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .stat-badge .value {
+            font-size: 16px;
+            font-weight: 700;
+            color: #ffffff;
+            margin-top: 2px;
+        }
+
+        /* Плашка создателя */
+        .creator-bar {
+            background: linear-gradient(135deg, #0e7d43 0%, #109852 100%);
+            border-radius: 12px;
+            padding: 10px 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 14px;
+            font-weight: 600;
+            box-shadow: 0 4px 12px rgba(16, 152, 82, 0.2);
+        }
+
+        /* Звание и прогресс */
+        .rank-card {
+            background: #151f38;
+            border: 1px solid #233154;
+            border-radius: 14px;
+            padding: 12px 16px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .rank-card:active {
+            background: #1c2a4f;
+        }
+
+        .rank-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 14px;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+
+        .rank-title {
+            color: #f39c12;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .rank-progress-text {
+            color: #8fa2cd;
+            font-size: 12px;
+        }
+
+        .progress-bar-bg {
+            width: 100%;
+            height: 6px;
+            background: #1e2c4f;
+            border-radius: 3px;
+            overflow: hidden;
+        }
+
+        .progress-bar-fill {
+            height: 100%;
+            background: #f39c12;
+            width: 0%;
+            border-radius: 3px;
+            transition: width 0.4s ease;
+        }
+
+        /* Кнопка сброса ранга */
+        .reset-btn-container {
+            display: flex;
+            gap: 10px;
+        }
+
+        .btn-action {
+            flex: 1;
+            background: #1e2c4f;
+            border: 1px solid #2d3f6d;
+            color: #8fa2cd;
+            padding: 8px;
+            font-size: 13px;
+            font-weight: 600;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .btn-action:active {
+            background: #2a3f75;
+            color: #ffffff;
+        }
+
+        /* Игровая инфо-панель */
+        .match-info-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #151f38;
+            border: 1px solid #233154;
+            border-radius: 14px;
+            padding: 10px 16px;
+            font-size: 14px;
+            font-weight: 600;
+        }
+
+        .match-score {
+            color: #ffffff;
+            font-size: 15px;
+        }
+
+        .match-timer {
+            color: #3498db;
+            background: #1a2a4a;
+            padding: 4px 10px;
+            border-radius: 8px;
+            font-family: monospace;
+            font-size: 15px;
+        }
+
+        .bot-level-indicator {
+            color: #e74c3c;
+            font-size: 13px;
+        }
+
+        /* Игровое поле */
+        .court-wrapper {
+            position: relative;
+            width: 100%;
+            background: #151f38;
+            border: 1px solid #233154;
+            border-radius: 20px;
+            padding: 14px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.3);
+        }
+
+        canvas {
+            background: #1b4b94;
+            border-radius: 12px;
+            display: block;
+            width: 100%;
+            max-width: 384px;
+            height: 460px;
+            box-shadow: inset 0 0 20px rgba(0,0,0,0.4);
+            border: 4px solid #8b5a2b;
+        }
+
+        /* Слайдер управления */
+        .controls-area {
+            width: 100%;
+            margin-top: 12px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .slider-track {
+            position: relative;
+            width: 100%;
+            height: 44px;
+            background: #1b2642;
+            border-radius: 22px;
+            border: 1px solid #2d3f6d;
+            overflow: hidden;
+            touch-action: none;
+        }
+
+        .slider-thumb {
+            position: absolute;
+            top: 4px;
+            bottom: 4px;
+            width: 90px;
+            background: linear-gradient(135deg, #e74c3c 0%, #c0392b 100%);
+            border-radius: 18px;
+            box-shadow: 0 4px 10px rgba(231, 76, 60, 0.4);
+            cursor: pointer;
+        }
+
+        .slider-hint {
+            font-size: 12px;
+            color: #7b8cae;
+            text-align: center;
+        }
+
+        /* Оверлеи */
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(11, 19, 41, 0.88);
+            backdrop-filter: blur(6px);
+            border-radius: 20px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+            padding: 20px;
+            text-align: center;
+        }
+
+        .overlay h2 {
+            font-size: 24px;
+            margin-bottom: 8px;
+            color: #ffffff;
+        }
+
+        .overlay p {
+            font-size: 14px;
+            color: #8fa2cd;
+            margin-bottom: 20px;
+        }
+
+        .btn {
+            background: linear-gradient(135deg, #2ecc71 0%, #27ae60 100%);
+            color: white;
+            border: none;
+            padding: 12px 28px;
+            font-size: 16px;
+            font-weight: 600;
+            border-radius: 14px;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(46, 204, 113, 0.3);
+            transition: transform 0.1s;
+        }
+
+        .btn:active {
+            transform: scale(0.96);
+        }
+
+        /* Модальные окна */
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.8);
+            z-index: 100;
+            justify-content: center;
+            align-items: center;
+            padding: 16px;
+        }
+
+        .modal-content {
+            background: #151f38;
+            border: 1px solid #233154;
+            border-radius: 20px;
+            width: 100%;
+            max-width: 400px;
+            max-height: 80vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .modal-header {
+            padding: 16px;
+            border-bottom: 1px solid #233154;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .modal-body {
+            padding: 16px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .rank-item {
+            background: #1e2c4f;
+            padding: 10px 14px;
+            border-radius: 10px;
+            display: flex;
+            justify-content: space-between;
+            font-size: 13px;
+            color: #8fa2cd;
+        }
+
+        .rank-item.active {
+            background: #2a3f75;
+            color: #ffffff;
+            border: 1px solid #f39c12;
+            font-weight: 600;
+        }
+
+        .close-modal {
+            background: none;
+            border: none;
+            color: #8fa2cd;
+            font-size: 20px;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <!-- Шапка -->
+        <div class="header-card">
+            <div class="title-block">
+                <h1>Теннис</h1>
+                <p>Новогодний турнир</p>
+            </div>
+            <div class="stats-block">
+                <div class="stat-badge">
+                    <div class="label">Рейтинг</div>
+                    <div class="value" id="headerRating">0</div>
+                </div>
+                <div class="stat-badge">
+                    <div class="label">Побед</div>
+                    <div class="value" id="headerWins">0</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Плашка создателя -->
+        <div class="creator-bar">
+            <span>⭐ Создатель: Мирослав</span>
+            <span>❄️ Зимняя версия</span>
+        </div>
+
+        <!-- Карточка звания -->
+        <div class="rank-card" onclick="openRanksModal()">
+            <div class="rank-header">
+                <div class="rank-title" id="currentRankTitle">🥉 1. Теннисный Новичок</div>
+                <div class="rank-progress-text" id="rankProgressText">0 / 50 очков</div>
+            </div>
+            <div class="progress-bar-bg">
+                <div class="progress-bar-fill" id="rankProgressBar"></div>
+            </div>
+        </div>
+
+        <!-- Кнопка сброса ранга -->
+        <div class="reset-btn-container">
+            <button class="btn-action" onclick="resetRankDialog()">🔄 Сбросить ранг</button>
+        </div>
+
+        <!-- Инфо матча -->
+        <div class="match-info-bar">
+            <div class="match-score" id="matchScoreDisplay">Счёт: 0 : 0 (до 2)</div>
+            <div class="match-timer" id="matchTimer">03:00</div>
+            <div class="bot-level-indicator" id="botLevelDisplay">Бот: Новичок</div>
+        </div>
+
+        <!-- Игровое поле -->
+        <div class="court-wrapper">
+            <canvas id="tennisCanvas" width="360" height="440"></canvas>
+
+            <!-- Слайдер управления -->
+            <div class="controls-area">
+                <div class="slider-track" id="sliderTrack">
+                    <div class="slider-thumb" id="sliderThumb" style="left: 135px;"></div>
+                </div>
+                <div class="slider-hint">Веди пальцем здесь или по корту</div>
+            </div>
+
+            <!-- Оверлей -->
+            <div class="overlay" id="gameOverlay">
+                <h2 id="overlayTitle">Теннисный матч</h2>
+                <p id="overlayDesc">Игра до 2 голов. Таймер 3 минуты.<br>Победитель получает +5 рейтинга!</p>
+                <button class="btn" id="overlayBtn" onclick="startMatch()">Начать игру</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Модальное окно со всеми званиями -->
+    <div class="modal" id="ranksModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 style="font-size: 16px;">Список званий (100 уровней)</h3>
+                <button class="close-modal" onclick="closeRanksModal()">×</button>
+            </div>
+            <div class="modal-body" id="ranksListContainer"></div>
+        </div>
+    </div>
+
+    <script>
+        // Снежинки
+        function createSnowflakes() {
+            const count = 35;
+            for (let i = 0; i < count; i++) {
+                const sf = document.createElement('div');
+                sf.className = 'snowflake';
+                sf.style.left = Math.random() * 100 + 'vw';
+                sf.style.top = -Math.random() * 20 + 'vh';
+                const size = Math.random() * 4 + 2;
+                sf.style.width = size + 'px';
+                sf.style.height = size + 'px';
+                sf.style.animationDuration = (Math.random() * 5 + 4) + 's';
+                sf.style.animationDelay = (Math.random() * 5) + 's';
+                document.body.appendChild(sf);
+            }
+        }
+        createSnowflakes();
+
+        const rankNames = [
+            "Теннисный Новичок", "Любитель ракетки", "Дворовый Игрок", "Энтузиаст подачи", "Уверенный Любитель",
+            "Клубный Игрок", "Техничный Юниор", "Быстрый Удар", "Мастер Кросса", "Ветеран Корта",
+            "Бронзовая Ракетка", "Серебряный Мяч", "Золотой Смеш", "Платиновый Сегмент", "Мастер Закрутки",
+            "Тактик Атаки", "Гроза Новичков", "Стена Защиты", "Хитрый Вращатель", "Элитный Любитель",
+            "Профессионал Сцена", "Мастер Спорта", "Международный Класс", "Элитный Гранд", "Легенда Корта",
+            "Чемпион Турнира", "Непобедимый", "Владыка Сетки", "Титан Тенниса", "Бог Ракетки",
+            ...Array.from({length: 70}, (_, i) => `Мастер ранга ${32 + i}`)
+        ];
+
+        let playerStats = {
+            rating: parseInt(localStorage.getItem('tennis_rating')) || 0,
+            wins: parseInt(localStorage.getItem('tennis_wins')) || 0
+        };
+
+        function getRankInfo(rating) {
+            let rankIndex = Math.floor(rating / 50);
+            if (rankIndex >= rankNames.length) rankIndex = rankNames.length - 1;
+            return {
+                level: rankIndex + 1,
+                title: rankNames[rankIndex],
+                progress: rating % 50,
+                max: 50
+            };
+        }
+
+        function updateUIStats() {
+            document.getElementById('headerRating').innerText = playerStats.rating;
+            document.getElementById('headerWins').innerText = playerStats.wins;
+
+            let info = getRankInfo(playerStats.rating);
+            let emoji = info.level <= 10 ? '🥉' : info.level <= 40 ? '🥈' : info.level <= 80 ? '🥇' : '👑';
+            document.getElementById('currentRankTitle').innerText = `${emoji} ${info.level}. ${info.title}`;
+            document.getElementById('rankProgressText').innerText = `${info.progress} / 50 очков`;
+            document.getElementById('rankProgressBar').style.width = (info.progress / 50 * 100) + '%';
+
+            localStorage.setItem('tennis_rating', playerStats.rating);
+            localStorage.setItem('tennis_wins', playerStats.wins);
+        }
+        updateUIStats();
+
+        function resetRankDialog() {
+            if (confirm("Точно сбросить ранг и победы до нуля?")) {
+                playerStats.rating = 0;
+                playerStats.wins = 0;
+                updateUIStats();
+                startMatch();
+            }
+        }
+
+        // Рендер игры
+        const canvas = document.getElementById('tennisCanvas');
+        const ctx = canvas.getContext('2d');
+
+        let gameState = 'START';
+        let scorePlayer = 0;
+        let scoreBot = 0;
+        let timeLeft = 180;
+        let timerInterval = null;
+
+        let playerX = canvas.width / 2 - 40;
+        const paddleWidth = 84;
+        const paddleHeight = 18;
+        let botX = canvas.width / 2 - 40;
+
+        let ball = {
+            x: canvas.width / 2,
+            y: canvas.height / 2,
+            vx: 0,
+            vy: 0,
+            speed: 3.4,
+            radius: 9
+        };
+
+        const sliderTrack = document.getElementById('sliderTrack');
+        const sliderThumb = document.getElementById('sliderThumb');
+
+        function updatePaddleFromX(clientX) {
+            const rect = sliderTrack.getBoundingClientRect();
+            let relX = clientX - rect.left - (sliderThumb.offsetWidth / 2);
+            let maxX = sliderTrack.clientWidth - sliderThumb.offsetWidth;
+            relX = Math.max(0, Math.min(maxX, relX));
+            sliderThumb.style.left = relX + 'px';
+
+            let ratio = relX / maxX;
+            playerX = ratio * (canvas.width - paddleWidth);
+        }
+
+        sliderTrack.addEventListener('pointerdown', (e) => {
+            updatePaddleFromX(e.clientX);
+            sliderTrack.setPointerCapture(e.pointerId);
+        });
+
+        sliderTrack.addEventListener('pointermove', (e) => {
+            if (e.buttons > 0 || e.pointerId) updatePaddleFromX(e.clientX);
+        });
+
+        canvas.addEventListener('pointermove', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            let relX = e.clientX - rect.left;
+            let scale = canvas.width / rect.width;
+            playerX = (relX * scale) - (paddleWidth / 2);
+            playerX = Math.max(0, Math.min(canvas.width - paddleWidth, playerX));
+
+            let maxX = sliderTrack.clientWidth - sliderThumb.offsetWidth;
+            let ratio = playerX / (canvas.width - paddleWidth);
+            sliderThumb.style.left = (ratio * maxX) + 'px';
+        });
+
+        function startMatch() {
+            scorePlayer = 0;
+            scoreBot = 0;
+            timeLeft = 180;
+            document.getElementById('gameOverlay').style.display = 'none';
+            gameState = 'PLAYING';
+
+            if (timerInterval) clearInterval(timerInterval);
+            timerInterval = setInterval(() => {
+                if (gameState === 'PLAYING') {
+                    timeLeft--;
+                    let mins = String(Math.floor(timeLeft / 60)).padStart(2, '0');
+                    let secs = String(timeLeft % 60).padStart(2, '0');
+                    document.getElementById('matchTimer').innerText = `${mins}:${secs}`;
+                    if (timeLeft <= 0) endMatch('draw');
+                }
+            }, 1000);
+
+            resetBall(Math.random() > 0.5 ? 1 : -1);
+            updateBotDifficultyLabel();
+        }
+
+        function updateBotDifficultyLabel() {
+            let lvl = getRankInfo(playerStats.rating).level;
+            let name = "Новичок";
+            if (lvl > 20 && lvl <= 50) name = "Продвинутый";
+            else if (lvl > 50 && lvl <= 80) name = "Средний";
+            else if (lvl > 80) name = "Легенда";
+            document.getElementById('botLevelDisplay').innerText = `Бот: ${name}`;
+        }
+
+        function resetBall(direction) {
+            ball.x = canvas.width / 2;
+            ball.y = canvas.height / 2;
+            ball.speed = 3.4;
+            let angle = (Math.random() * 0.6 - 0.3) * Math.PI;
+            ball.vx = Math.sin(angle) * ball.speed;
+            ball.vy = Math.cos(angle) * ball.speed * direction;
+        }
+
+        function updateBot() {
+            let lvl = getRankInfo(playerStats.rating).level;
+            let botSpeed = 2.0;
+            let errorMargin = 35;
+
+            if (lvl > 20 && lvl <= 50) {
+                botSpeed = 2.7;
+                errorMargin = 25;
+            } else if (lvl > 50 && lvl <= 80) {
+                botSpeed = 3.5;
+                errorMargin = 15;
+            } else if (lvl > 80) {
+                botSpeed = 4.7;
+                errorMargin = 6;
+            }
+
+            let targetX = ball.x - paddleWidth / 2 + Math.sin(Date.now() * 0.002) * errorMargin;
+            if (botX < targetX) botX += Math.min(botSpeed, targetX - botX);
+            else if (botX > targetX) botX -= Math.min(botSpeed, botX - targetX);
+            botX = Math.max(0, Math.min(canvas.width - paddleWidth, botX));
+        }
+
+        // Отрисовка новогодней ракетки игрока (леденец-трость)
+        function drawPlayerPaddle(x, y, w, h) {
+            ctx.save();
+            ctx.shadowColor = 'rgba(231, 76, 60, 0.6)';
+            ctx.shadowBlur = 12;
+            
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.roundRect(x, y, w, h, 9);
+            ctx.fill();
+
+            ctx.fillStyle = '#e74c3c';
+            ctx.beginPath();
+            ctx.roundRect(x + 6, y, 12, h, 4);
+            ctx.roundRect(x + 30, y, 12, h, 4);
+            ctx.roundRect(x + 54, y, 12, h, 4);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        // Отрисовка новогодней ракетки бота (подарок с ленточкой)
+        function drawBotPaddle(x, y, w, h) {
+            ctx.save();
+            ctx.shadowColor = 'rgba(243, 156, 18, 0.5)';
+            ctx.shadowBlur = 10;
+
+            ctx.fillStyle = '#c0392b';
+            ctx.beginPath();
+            ctx.roundRect(x, y, w, h, 8);
+            ctx.fill();
+
+            ctx.fillStyle = '#f1c40f';
+            ctx.fillRect(x + w / 2 - 5, y, 10, h);
+            ctx.fillRect(x, y + h / 2 - 3, w, 6);
+            ctx.restore();
+        }
+
+        // Отрисовка новогоднего мяча (ёлочный шар со световым бликом)
+        function drawSnowball(x, y, r) {
+            ctx.save();
+            ctx.shadowColor = '#00ffff';
+            ctx.shadowBlur = 14;
+
+            let grad = ctx.createRadialGradient(x - 2, y - 2, 1, x, y, r);
+            grad.addColorStop(0, '#ffffff');
+            grad.addColorStop(0.4, '#3498db');
+            grad.addColorStop(1, '#1b4f72');
+
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(x, y, r, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = '#f1c40f';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(x, y - r, 3, Math.PI, 0, false);
+            ctx.stroke();
+
+            ctx.restore();
+        }
+
+        function gameLoop() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Сетка стола
+            ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([6, 6]);
+            ctx.beginPath();
+            ctx.moveTo(0, canvas.height / 2);
+            ctx.lineTo(canvas.width, canvas.height / 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Круг на центре стола
+            ctx.beginPath();
+            ctx.arc(canvas.width / 2, canvas.height / 2, 36, 0, Math.PI * 2);
+            ctx.stroke();
+
+            if (gameState === 'PLAYING') {
+                updateBot();
+
+                let steps = 5;
+                let subVx = ball.vx / steps;
+                let subVy = ball.vy / steps;
+
+                for (let s = 0; s < steps; s++) {
+                    ball.x += subVx;
+                    ball.y += subVy;
+
+                    if (ball.x - ball.radius < 0) { ball.x = ball.radius; ball.vx *= -1; }
+                    if (ball.x + ball.radius > canvas.width) { ball.x = canvas.width - ball.radius; ball.vx *= -1; }
+
+                    // Ракетка бота (верх)
+                    let botPaddleY = 32;
+                    if (ball.y - ball.radius <= botPaddleY + paddleHeight && ball.y >= botPaddleY) {
+                        if (ball.x >= botX && ball.x <= botX + paddleWidth) {
+                            ball.y = botPaddleY + paddleHeight + ball.radius;
+                            let hitPoint = (ball.x - (botX + paddleWidth / 2)) / (paddleWidth / 2);
+                            // Увеличенный ощутимый прирост скорости при каждом ударе
+                            let currentSpeed = Math.min(Math.hypot(ball.vx, ball.vy) + 0.22, 18);
+                            let angle = hitPoint * (Math.PI / 3);
+                            ball.vx = Math.sin(angle) * currentSpeed;
+                            ball.vy = Math.abs(Math.cos(angle) * currentSpeed);
+                        }
+                    }
+
+                    // Ракетка игрока (низ)
+                    let playerPaddleY = canvas.height - 32 - paddleHeight;
+                    if (ball.y + ball.radius >= playerPaddleY && ball.y <= canvas.height - 32) {
+                        if (ball.x >= playerX && ball.x <= playerX + paddleWidth) {
+                            ball.y = playerPaddleY - ball.radius;
+                            let hitPoint = (ball.x - (playerX + paddleWidth / 2)) / (paddleWidth / 2);
+                            // Увеличенный ощутимый прирост скорости при каждом ударе
+                            let currentSpeed = Math.min(Math.hypot(ball.vx, ball.vy) + 0.22, 18);
+                            let angle = hitPoint * (Math.PI / 3);
+                            ball.vx = Math.sin(angle) * currentSpeed;
+                            ball.vy = -Math.abs(Math.cos(angle) * currentSpeed);
+                        }
+                    }
+                }
+
+                if (ball.y < 0) { scorePlayer++; checkMatchEnd(); }
+                if (ball.y > canvas.height) { scoreBot++; checkMatchEnd(); }
+            }
+
+            // Рендер новогодних элементов на поле
+            drawBotPaddle(botX, 32, paddleWidth, paddleHeight);
+            drawPlayerPaddle(playerX, canvas.height - 32 - paddleHeight, paddleWidth, paddleHeight);
+            drawSnowball(ball.x, ball.y, ball.radius);
+
+            // Крупный водяной знак счёта на столе
+            ctx.fillStyle = 'rgba(255,255,255,0.12)';
+            ctx.font = 'bold 75px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(scoreBot, canvas.width / 2, canvas.height / 2 - 42);
+            ctx.fillText(scorePlayer, canvas.width / 2, canvas.height / 2 + 88);
+
+            document.getElementById('matchScoreDisplay').innerText = `Счёт: ${scorePlayer} : ${scoreBot} (до 2)`;
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        function checkMatchEnd() {
+            if (scorePlayer >= 2) endMatch('win');
+            else if (scoreBot >= 2) endMatch('lose');
+            else resetBall(scorePlayer > scoreBot ? 1 : -1);
+        }
+
+        function endMatch(result) {
+            gameState = 'GAMEOVER';
+            clearInterval(timerInterval);
+
+            let title = document.getElementById('overlayTitle');
+            let desc = document.getElementById('overlayDesc');
+
+            if (result === 'win') {
+                playerStats.rating += 5;
+                playerStats.wins += 1;
+                title.innerText = "🏆 Победа!";
+                desc.innerHTML = `Ты первым забил 2 гола!<br><b>+5 рейтинга</b>`;
+            } else if (result === 'draw') {
+                playerStats.rating += 2;
+                title.innerText = "🤝 Ничья!";
+                desc.innerHTML = `Время вышло.<br><b>+2 рейтинга</b>`;
+            } else {
+                title.innerText = "❌ Поражение";
+                desc.innerHTML = `Бот оказался сильнее.<br>Попробуй ещё раз!`;
+            }
+
+            updateUIStats();
+            document.getElementById('overlayBtn').innerText = "Играть ещё";
+            document.getElementById('gameOverlay').style.display = 'flex';
+        }
+
+        function openRanksModal() {
+            let container = document.getElementById('ranksListContainer');
+            container.innerHTML = '';
+            let currentLevel = getRankInfo(playerStats.rating).level;
+
+            rankNames.forEach((name, index) => {
+                let lvl = index + 1;
+                let div = document.createElement('div');
+                div.className = `rank-item ${lvl === currentLevel ? 'active' : ''}`;
+                div.innerHTML = `<span>${lvl}. ${name}</span><span>${lvl * 50 - 50} очков</span>`;
+                container.appendChild(div);
+            });
+            document.getElementById('ranksModal').style.display = 'flex';
+        }
+
+        function closeRanksModal() {
+            document.getElementById('ranksModal').style.display = 'none';
+        }
+
+        requestAnimationFrame(gameLoop);
+    </script>
+</body>
+</html>
