@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Neon Cyber Clicker</title>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(circle at top, #13293d, #090d16);
+      color: #e0fbfc;
+      font-family: system-ui, -apple-system, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 20px;
+    }
+    .stats {
+      text-align: center;
+      margin-top: 10px;
+    }
+    .energy {
+      font-size: 42px;
+      font-weight: 900;
+      color: #00f5d4;
+      text-shadow: 0 0 20px rgba(0, 245, 212, 0.5);
+    }
+    .per-sec {
+      font-size: 14px;
+      color: #90e0ef;
+      margin-top: 4px;
+    }
+    .core-btn {
+      width: 190px;
+      height: 190px;
+      border-radius: 50%;
+      border: 4px solid #00f5d4;
+      background: radial-gradient(circle, #00bbf9 0%, #003566 80%);
+      box-shadow: 0 0 40px rgba(0, 187, 249, 0.5), inset 0 0 25px rgba(255, 255, 255, 0.3);
+      color: white;
+      font-size: 20px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: transform 0.08s ease;
+    }
+    .core-btn:active {
+      transform: scale(0.92);
+    }
+    .shop {
+      width: 100%;
+      max-width: 420px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .upgrade {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(0, 245, 212, 0.25);
+      border-radius: 12px;
+      padding: 12px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: white;
+      cursor: pointer;
+    }
+    .upgrade:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .upgrade b { display: block; font-size: 15px; }
+    .upgrade span { font-size: 12px; color: #90e0ef; }
+    .cost {
+      background: #00f5d4;
+      color: #090d16;
+      font-weight: 800;
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <div class="stats">
+    <div class="energy" id="energy">0 ⚡</div>
+    <div class="per-sec" id="pps">+0 ⚡ в секунду • Сила клика: 1</div>
+  </div>
+
+  <button class="core-btn" id="tapBtn">ЖМИ ⚡</button>
+
+  <div class="shop">
+    <button class="upgrade" id="upgClick">
+      <div>
+        <b>Усилитель импульса</b>
+        <span>+1 к силе каждого клика</span>
+      </div>
+      <div class="cost" id="costClick">15 ⚡</div>
+    </button>
+
+    <button class="upgrade" id="upgAuto">
+      <div>
+        <b>Авто-генератор</b>
+        <span>+2 ⚡ каждую секунду</span>
+      </div>
+      <div class="cost" id="costAuto">50 ⚡</div>
+    </button>
+
+    <button class="upgrade" id="upgReactor">
+      <div>
+        <b>Квантовый реактор</b>
+        <span>+15 ⚡ каждую секунду</span>
+      </div>
+      <div class="cost" id="costReactor">300 ⚡</div>
+    </button>
+  </div>
+
+  <script>
+    let state = JSON.parse(localStorage.getItem('neon_clicker_save') || 'null') || {
+      energy: 0,
+      clickPower: 1,
+      pps: 0,
+      costClick: 15,
+      costAuto: 50,
+      costReactor: 300
+    };
+
+    const elEnergy = document.getElementById('energy');
+    const elPps = document.getElementById('pps');
+    const btnClick = document.getElementById('upgClick');
+    const btnAuto = document.getElementById('upgAuto');
+    const btnReactor = document.getElementById('upgReactor');
+
+    function render() {
+      elEnergy.textContent = Math.floor(state.energy) + ' ⚡';
+      elPps.textContent = `+${state.pps} ⚡ в секунду • Сила клика: ${state.clickPower}`;
+      document.getElementById('costClick').textContent = state.costClick + ' ⚡';
+      document.getElementById('costAuto').textContent = state.costAuto + ' ⚡';
+      document.getElementById('costReactor').textContent = state.costReactor + ' ⚡';
+
+      btnClick.disabled = state.energy < state.costClick;
+      btnAuto.disabled = state.energy < state.costAuto;
+      btnReactor.disabled = state.energy < state.costReactor;
+
+      localStorage.setItem('neon_clicker_save', JSON.stringify(state));
+    }
+
+    document.getElementById('tapBtn').addEventListener('click', () => {
+      state.energy += state.clickPower;
+      render();
+    });
+
+    btnClick.addEventListener('click', () => {
+      if (state.energy >= state.costClick) {
+        state.energy -= state.costClick;
+        state.clickPower += 1;
+        state.costClick = Math.round(state.costClick * 1.6);
+        render();
+      }
+    });
+
+    btnAuto.addEventListener('click', () => {
+      if (state.energy >= state.costAuto) {
+        state.energy -= state.costAuto;
+        state.pps += 2;
+        state.costAuto = Math.round(state.costAuto * 1.7);
+        render();
+      }
+    });
+
+    btnReactor.addEventListener('click', () => {
+      if (state.energy >= state.costReactor) {
+        state.energy -= state.costReactor;
+        state.pps += 15;
+        state.costReactor = Math.round(state.costReactor * 1.8);
+        render();
+      }
+    });
+
+    setInterval(() => {
+      if (state.pps > 0) {
+        state.energy += state.pps / 10;
+        render();
+      }
+    }, 100);
+
+    render();
+  </script>
+</body>
+</html>
