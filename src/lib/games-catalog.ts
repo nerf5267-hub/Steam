@@ -19,6 +19,27 @@ export interface GameItem {
 
 export const INITIAL_GAMES: GameItem[] = [
   {
+    id: 'block-blast',
+    title: 'Block Blast Neon',
+    tagline: 'Собирай линии на поле 8×8, делай комбо-серии и бей рекорды.',
+    description:
+      'Залипательная головоломка в стиле Block Blast с неоновыми блоками. Перетаскивай фигуры на поле 8×8, очищай горизонтальные и вертикальные линии подряд для умножения комбо-очков и старайся не забить доску до конца.',
+    developer: 'SteamHTML Studio',
+    releaseDate: '20 дек. 2026',
+    fileSize: '12 КБ',
+    genre: 'Головоломка',
+    tags: ['Block Blast', 'Головоломка', 'Комбо', 'Офлайн'],
+    bannerGradient: 'from-[#0c4a6e] via-[#0284c7] to-[#38bdf8]',
+    htmlUrl: '/games/block-blast.html',
+    downloadFileName: 'block-blast.html',
+    controls: 'Перетаскивание фигур пальцем или мышью на поле 8×8',
+    features: [
+      'Плавное перетаскивание со смещением под палец (удобно на телефоне)',
+      'Система комбо-множителей за очистку линий подряд',
+      'Автосохранение лучшего рекорда',
+    ],
+  },
+  {
     id: 'neon-clicker',
     title: 'Neon Cyber Clicker',
     tagline: 'Прокачай кибер-ядро и захвати энергосеть мегаполиса в один клик.',
