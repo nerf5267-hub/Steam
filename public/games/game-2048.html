@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>2048 Neon</title>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(circle at top, #1f1b38, #0c0a18);
+      color: #fff;
+      font-family: system-ui, -apple-system, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      padding: 16px;
+      touch-action: none;
+    }
+    .header {
+      width: 100%;
+      max-width: 360px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .title { font-size: 36px; font-weight: 900; color: #f59e0b; letter-spacing: -1px; }
+    .scores { display: flex; gap: 8px; }
+    .box {
+      background: #1e1b33;
+      border: 1px solid #37306b;
+      padding: 8px 14px;
+      border-radius: 10px;
+      text-align: center;
+    }
+    .box span { display: block; font-size: 10px; color: #94a3b8; text-transform: uppercase; }
+    .box b { font-size: 18px; color: #fff; }
+
+    .board {
+      width: min(90vw, 360px);
+      height: min(90vw, 360px);
+      background: #19162b;
+      border-radius: 16px;
+      padding: 10px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      border: 2px solid #2e2954;
+      box-shadow: 0 15px 35px rgba(0, 0, 0, 0.6);
+    }
+    .tile {
+      background: #252140;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 26px;
+      font-weight: 900;
+      transition: transform 0.12s ease;
+    }
+    .tile.pop { animation: pop 0.18s ease-out; }
+    @keyframes pop {
+      0% { transform: scale(0.5); }
+      70% { transform: scale(1.1); }
+      100% { transform: scale(1); }
+    }
+    .t2 { background: #334155; color: #f8fafc; }
+    .t4 { background: #475569; color: #f8fafc; }
+    .t8 { background: #f97316; color: #fff; }
+    .t16 { background: #ea580c; color: #fff; }
+    .t32 { background: #ef4444; color: #fff; }
+    .t64 { background: #dc2626; color: #fff; }
+    .t128 { background: #eab308; color: #fff; box-shadow: 0 0 15px rgba(234,179,8,0.5); }
+    .t256 { background: #ca8a04; color: #fff; box-shadow: 0 0 18px rgba(234,179,8,0.6); }
+    .t512 { background: #10b981; color: #fff; box-shadow: 0 0 20px rgba(16,185,129,0.6); }
+    .t1024 { background: #06b6d4; color: #fff; font-size: 22px; box-shadow: 0 0 22px rgba(6,182,212,0.7); }
+    .t2048 { background: #a855f7; color: #fff; font-size: 22px; box-shadow: 0 0 28px rgba(168,85,247,0.9); }
+
+    .btn {
+      padding: 11px 22px;
+      border-radius: 10px;
+      border: none;
+      background: #f59e0b;
+      color: #0c0a18;
+      font-weight: 800;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    .hint { font-size: 12px; color: #94a3b8; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="title">2048</div>
+    <div class="scores">
+      <div class="box"><span>Счёт</span><b id="scoreEl">0</b></div>
+      <div class="box"><span>Рекорд</span><b id="bestEl">0</b></div>
+    </div>
+  </div>
+
+  <div class="board" id="board"></div>
+
+  <div style="display:flex;align-items:center;gap:14px;">
+    <button class="btn" onclick="init()">Новая игра</button>
+    <span class="hint">Свайпай пальцем в любую сторону</span>
+  </div>
+
+  <script>
+    let grid = [];
+    let score = 0;
+    let best = Number(localStorage.getItem('best_2048') || 0);
+    document.getElementById('bestEl').textContent = best;
+
+    function init() {
+      grid = Array.from({ length: 4 }, () => Array(4).fill(0));
+      score = 0;
+      document.getElementById('scoreEl').textContent = '0';
+      addRandom();
+      addRandom();
+      render();
+    }
+
+    function addRandom() {
+      const empty = [];
+      for (let r = 0; r < 4; r++) {
+        for (let c = 0; c < 4; c++) {
+          if (grid[r][c] === 0) empty.push([r, c]);
+        }
+      }
+      if (empty.length === 0) return;
+      const [r, c] = empty[Math.floor(Math.random() * empty.length)];
+      grid[r][c] = Math.random() < 0.9 ? 2 : 4;
+    }
+
+    function slideRow(row) {
+      let arr = row.filter((v) => v !== 0);
+      for (let i = 0; i < arr.length - 1; i++) {
+        if (arr[i] === arr[i + 1]) {
+          arr[i] *= 2;
+          score += arr[i];
+          arr[i + 1] = 0;
+        }
+      }
+      arr = arr.filter((v) => v !== 0);
+      while (arr.length < 4) arr.push(0);
+      return arr;
+    }
+
+    function move(dir) {
+      const prev = JSON.stringify(grid);
+      if (dir === 'left') {
+        for (let r = 0; r < 4; r++) grid[r] = slideRow(grid[r]);
+      } else if (dir === 'right') {
+        for (let r = 0; r < 4; r++) grid[r] = slideRow(grid[r].slice().reverse()).reverse();
+      } else if (dir === 'up') {
+        for (let c = 0; c < 4; c++) {
+          const col = [grid[0][c], grid[1][c], grid[2][c], grid[3][c]];
+          const res = slideRow(col);
+          for (let r = 0; r < 4; r++) grid[r][c] = res[r];
+        }
+      } else if (dir === 'down') {
+        for (let c = 0; c < 4; c++) {
+          const col = [grid[3][c], grid[2][c], grid[1][c], grid[0][c]];
+          const res = slideRow(col);
+          for (let r = 0; r < 4; r++) grid[3 - r][c] = res[r];
+        }
+      }
+
+      if (JSON.stringify(grid) !== prev) {
+        addRandom();
+        document.getElementById('scoreEl').textContent = score;
+        if (score > best) {
+          best = score;
+          document.getElementById('bestEl').textContent = best;
+          localStorage.setItem('best_2048', best);
+        }
+        render(true);
+      }
+    }
+
+    function render(pop = false) {
+      const board = document.getElementById('board');
+      board.innerHTML = '';
+      for (let r = 0; r < 4; r++) {
+        for (let c = 0; c < 4; c++) {
+          const val = grid[r][c];
+          const div = document.createElement('div');
+          div.className = 'tile' + (val ? ` t${val}` : '') + (val && pop ? ' pop' : '');
+          div.textContent = val || '';
+          board.appendChild(div);
+        }
+      }
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowLeft' || e.key === 'a') move('left');
+      if (e.key === 'ArrowRight' || e.key === 'd') move('right');
+      if (e.key === 'ArrowUp' || e.key === 'w') move('up');
+      if (e.key === 'ArrowDown' || e.key === 's') move('down');
+    });
+
+    let sx = 0, sy = 0;
+    window.addEventListener('touchstart', (e) => {
+      sx = e.touches[0].clientX;
+      sy = e.touches[0].clientY;
+    }, { passive: true });
+
+    window.addEventListener('touchend', (e) => {
+      const dx = e.changedTouches[0].clientX - sx;
+      const dy = e.changedTouches[0].clientY - sy;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 25) return;
+      if (Math.abs(dx) > Math.abs(dy)) {
+        move(dx > 0 ? 'right' : 'left');
+      } else {
+        move(dy > 0 ? 'down' : 'up');
+      }
+    }, { passive: true });
+
+    init();
+  </script>
+</body>
+</html>
