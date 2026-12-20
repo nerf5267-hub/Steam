@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Check,
+  Clock,
   Database,
   Download,
   FolderHeart,
@@ -28,6 +29,19 @@ import {
 type Tab = 'store' | 'library' | 'upload';
 
 const LIBRARY_STORAGE_KEY = 'steamhtml_library_ids_v1';
+const PLAYTIME_STORAGE_KEY = 'steamhtml_playtime_sec_v1';
+
+function formatPlaytime(seconds: number): string {
+  if (!seconds || seconds < 60) {
+    return seconds > 0 ? `${seconds} сек.` : '0 ч.';
+  }
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) {
+    return `${minutes} мин.`;
+  }
+  const hours = (seconds / 3600).toFixed(1);
+  return `${hours} ч.`;
+}
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<Tab>('store');
@@ -41,16 +55,25 @@ export default function App() {
   const [libraryIds, setLibraryIds] = useState<string[]>(() => {
     try {
       const saved = localStorage.getItem(LIBRARY_STORAGE_KEY);
-      return saved ? JSON.parse(saved) : ['neon-clicker'];
+      return saved ? JSON.parse(saved) : ['block-blast', 'neon-clicker'];
     } catch {
-      return ['neon-clicker'];
+      return ['block-blast', 'neon-clicker'];
+    }
+  });
+
+  // Счётчик времени в секундах для каждой игры: { [gameId]: number }
+  const [playtimeMap, setPlaytimeMap] = useState<Record<string, number>>(() => {
+    try {
+      const saved = localStorage.getItem(PLAYTIME_STORAGE_KEY);
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
     }
   });
 
   const [customStoredGames, setCustomStoredGames] = useState<StoredCustomGame[]>([]);
   const [isDbLoaded, setIsDbLoaded] = useState(false);
 
-  // Форма добавления своей HTML-игры прямо с устройства
   const [uploadTitle, setUploadTitle] = useState('');
   const [uploadTagline, setUploadTagline] = useState('');
   const [uploadDescription, setUploadDescription] = useState('');
@@ -83,6 +106,27 @@ export default function App() {
     }
   }, [libraryIds]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(PLAYTIME_STORAGE_KEY, JSON.stringify(playtimeMap));
+    } catch (e) {
+      console.error('Ошибка сохранения времени игры:', e);
+    }
+  }, [playtimeMap]);
+
+  // Тикающий таймер каждую секунду, пока игра запущена
+  useEffect(() => {
+    if (!playingGame) return;
+    const gameId = playingGame.id;
+    const timer = setInterval(() => {
+      setPlaytimeMap((prev) => ({
+        ...prev,
+        [gameId]: (prev[gameId] || 0) + 1,
+      }));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [playingGame]);
+
   const customGamesWithUrls: GameItem[] = useMemo(() => {
     return customStoredGames.map((item) => {
       const blob = new Blob([item.rawHtml], { type: 'text/html;charset=utf-8' });
@@ -98,6 +142,10 @@ export default function App() {
   const allGames: GameItem[] = useMemo(() => {
     return [...customGamesWithUrls, ...INITIAL_GAMES];
   }, [customGamesWithUrls]);
+
+  const totalPlaytimeSeconds = useMemo(() => {
+    return Object.values(playtimeMap).reduce((sum, sec) => sum + sec, 0);
+  }, [playtimeMap]);
 
   const totalDbSizeText = useMemo(() => {
     const totalBytes = customStoredGames.reduce(
@@ -264,7 +312,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#1b2838] text-[#c7d5e0] flex flex-col">
-      {/* Компактная адаптивная шапка Steam */}
+      {/* Шапка Steam */}
       <header className="sticky top-0 z-30 bg-[#171a21] border-b border-[#2a475e]/50 shadow-lg">
         <div className="max-w-6xl mx-auto px-3 sm:px-4 h-14 sm:h-16 flex items-center justify-between gap-2">
           <button
@@ -315,7 +363,7 @@ export default function App() {
               }`}
             >
               <FolderHeart className="w-4 h-4 shrink-0" />
-              <span className="hidden xs:inline sm:inline">Библиотека</span>
+              <span className="hidden sm:inline">Библиотека</span>
               <span className="px-1.5 py-0.5 text-[10px] sm:text-[11px] rounded-full bg-[#171a21] text-[#66c0f4]">
                 {libraryGames.length}
               </span>
@@ -366,11 +414,10 @@ export default function App() {
                       <span className="text-xs text-[#8f98a0]">
                         Размер: {selectedGame.fileSize}
                       </span>
-                      {selectedGame.isCustom && (
-                        <span className="px-2 py-0.5 text-xs rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                          Хранилище IndexedDB
-                        </span>
-                      )}
+                      <span className="px-2 py-0.5 text-xs rounded bg-[#101822]/90 text-[#a4d007] border border-[#5c7e10]/50 flex items-center gap-1">
+                        <Clock className="w-3 h-3" />
+                        Вы сыграли: {formatPlaytime(playtimeMap[selectedGame.id] || 0)}
+                      </span>
                     </div>
                     <h1 className="text-2xl sm:text-4xl font-extrabold text-white tracking-tight">
                       {selectedGame.title}
@@ -461,16 +508,18 @@ export default function App() {
 
                 <div className="bg-[#101822] rounded-lg p-4 border border-[#2a475e]/50 space-y-3 h-fit text-sm">
                   <div className="flex justify-between py-1.5 border-b border-[#2a475e]/30">
+                    <span className="text-[#8f98a0]">В игре:</span>
+                    <span className="text-[#a4d007] font-bold">
+                      {formatPlaytime(playtimeMap[selectedGame.id] || 0)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between py-1.5 border-b border-[#2a475e]/30">
                     <span className="text-[#8f98a0]">Разработчик:</span>
                     <span className="text-[#66c0f4] font-medium">{selectedGame.developer}</span>
                   </div>
                   <div className="flex justify-between py-1.5 border-b border-[#2a475e]/30">
                     <span className="text-[#8f98a0]">Дата выхода:</span>
                     <span className="text-white">{selectedGame.releaseDate}</span>
-                  </div>
-                  <div className="flex justify-between py-1.5 border-b border-[#2a475e]/30">
-                    <span className="text-[#8f98a0]">Формат:</span>
-                    <span className="text-white">HTML5 (офлайн / онлайн)</span>
                   </div>
                   <div className="flex justify-between py-1.5 border-b border-[#2a475e]/30">
                     <span className="text-[#8f98a0]">Размер файла:</span>
@@ -541,6 +590,7 @@ export default function App() {
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
                 {filteredGames.map((game) => {
                   const inLibrary = libraryIds.includes(game.id);
+                  const playedSec = playtimeMap[game.id] || 0;
                   return (
                     <div
                       key={game.id}
@@ -554,11 +604,18 @@ export default function App() {
                           <span className="px-2 py-0.5 text-[11px] font-semibold rounded bg-black/50 text-[#66c0f4]">
                             {game.genre}
                           </span>
-                          {inLibrary && (
-                            <span className="px-2 py-0.5 text-[11px] font-bold rounded bg-[#5c7e10] text-white flex items-center gap-1">
-                              <Check className="w-3 h-3" /> В библиотеке
-                            </span>
-                          )}
+                          <div className="flex items-center gap-1.5">
+                            {playedSec > 0 && (
+                              <span className="px-2 py-0.5 text-[11px] font-semibold rounded bg-black/60 text-[#a4d007] flex items-center gap-1">
+                                <Clock className="w-3 h-3" /> {formatPlaytime(playedSec)}
+                              </span>
+                            )}
+                            {inLibrary && (
+                              <span className="px-2 py-0.5 text-[11px] font-bold rounded bg-[#5c7e10] text-white flex items-center gap-1">
+                                <Check className="w-3 h-3" /> В библиотеке
+                              </span>
+                            )}
+                          </div>
                         </div>
                         <h3 className="text-xl font-extrabold text-white group-hover:text-[#66c0f4] transition drop-shadow">
                           {game.title}
@@ -615,13 +672,24 @@ export default function App() {
           </div>
         ) : activeTab === 'library' ? (
           <div className="space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="bg-[#171a21] p-4 rounded-xl border border-[#2a475e]/50 flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h1 className="text-2xl font-extrabold text-white">Моя библиотека</h1>
-                <p className="text-sm text-[#8f98a0]">
-                  Добавленные игры и большое хранилище IndexedDB ({customStoredGames.length} загруж.,{' '}
-                  {totalDbSizeText})
+                <h1 className="text-xl sm:text-2xl font-extrabold text-white">Моя библиотека</h1>
+                <p className="text-xs sm:text-sm text-[#8f98a0]">
+                  Хранилище IndexedDB: {customStoredGames.length} загруж. ({totalDbSizeText})
                 </p>
+              </div>
+
+              <div className="px-3.5 py-2 rounded-lg bg-[#101822] border border-[#2a475e] flex items-center gap-2">
+                <Clock className="w-4 h-4 text-[#a4d007]" />
+                <div>
+                  <span className="text-[11px] text-[#8f98a0] block leading-none">
+                    Всего в играх
+                  </span>
+                  <span className="text-sm font-extrabold text-white">
+                    {formatPlaytime(totalPlaytimeSeconds)}
+                  </span>
+                </div>
               </div>
             </div>
 
@@ -640,56 +708,64 @@ export default function App() {
               </div>
             ) : (
               <div className="space-y-3">
-                {libraryGames.map((game) => (
-                  <div
-                    key={game.id}
-                    className="bg-[#171a21] p-4 rounded-xl border border-[#2a475e]/50 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:border-[#66c0f4]/60 transition"
-                  >
+                {libraryGames.map((game) => {
+                  const playedSec = playtimeMap[game.id] || 0;
+                  return (
                     <div
-                      onClick={() => setSelectedGameId(game.id)}
-                      className="flex items-center gap-4 cursor-pointer"
+                      key={game.id}
+                      className="bg-[#171a21] p-4 rounded-xl border border-[#2a475e]/50 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:border-[#66c0f4]/60 transition"
                     >
                       <div
-                        className={`w-14 h-14 sm:w-16 sm:h-16 rounded-lg bg-gradient-to-br ${game.bannerGradient} flex items-center justify-center shrink-0`}
+                        onClick={() => setSelectedGameId(game.id)}
+                        className="flex items-center gap-4 cursor-pointer"
                       >
-                        <Gamepad2 className="w-7 h-7 text-white/90" />
+                        <div
+                          className={`w-14 h-14 sm:w-16 sm:h-16 rounded-lg bg-gradient-to-br ${game.bannerGradient} flex items-center justify-center shrink-0`}
+                        >
+                          <Gamepad2 className="w-7 h-7 text-white/90" />
+                        </div>
+                        <div>
+                          <h3 className="font-bold text-white text-lg hover:text-[#66c0f4] transition">
+                            {game.title}
+                          </h3>
+                          <div className="flex flex-wrap items-center gap-2 text-xs text-[#8f98a0] mt-0.5">
+                            <span>{game.genre}</span>
+                            <span>•</span>
+                            <span className="text-[#a4d007] font-semibold flex items-center gap-1">
+                              <Clock className="w-3.5 h-3.5" />
+                              Вы сыграли: {formatPlaytime(playedSec)}
+                            </span>
+                          </div>
+                        </div>
                       </div>
-                      <div>
-                        <h3 className="font-bold text-white text-lg hover:text-[#66c0f4] transition">
-                          {game.title}
-                        </h3>
-                        <p className="text-xs text-[#8f98a0]">
-                          {game.genre} • {game.fileSize}
-                        </p>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          onClick={() => setPlayingGame(game)}
+                          className="px-4 py-2 rounded-md bg-[#5c7e10] hover:bg-[#75b022] text-white text-sm font-bold flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Play className="w-4 h-4 fill-current" />
+                          Запустить
+                        </button>
+
+                        <button
+                          onClick={() => handleDownloadGame(game)}
+                          className="px-3 py-2 rounded-md bg-[#2a475e] hover:bg-[#3a607e] text-white text-sm font-medium flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Download className="w-4 h-4" />
+                          Скачать
+                        </button>
+
+                        <button
+                          onClick={() => toggleLibrary(game.id)}
+                          className="px-3 py-2 rounded-md bg-[#1b2838] hover:bg-red-950/60 text-[#8f98a0] hover:text-red-400 text-sm transition cursor-pointer"
+                        >
+                          Убрать
+                        </button>
                       </div>
                     </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        onClick={() => setPlayingGame(game)}
-                        className="px-4 py-2 rounded-md bg-[#5c7e10] hover:bg-[#75b022] text-white text-sm font-bold flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <Play className="w-4 h-4 fill-current" />
-                        Запустить
-                      </button>
-
-                      <button
-                        onClick={() => handleDownloadGame(game)}
-                        className="px-3 py-2 rounded-md bg-[#2a475e] hover:bg-[#3a607e] text-white text-sm font-medium flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <Download className="w-4 h-4" />
-                        Скачать
-                      </button>
-
-                      <button
-                        onClick={() => toggleLibrary(game.id)}
-                        className="px-3 py-2 rounded-md bg-[#1b2838] hover:bg-red-950/60 text-[#8f98a0] hover:text-red-400 text-sm transition cursor-pointer"
-                      >
-                        Убрать
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -840,14 +916,18 @@ export default function App() {
         )}
       </main>
 
-      {/* МОДАЛЬНОЕ ОКНО ЗАПУСКА HTML-ИГРЫ */}
+      {/* МОДАЛЬНОЕ ОКНО ЗАПУСКА HTML-ИГРЫ С ЖИВЫМ ТАЙМЕРОМ */}
       {playingGame && (
         <div className="fixed inset-0 z-50 bg-black/90 flex flex-col">
-          <div className="h-12 bg-[#171a21] border-b border-[#2a475e] px-3 sm:px-4 flex items-center justify-between">
+          <div className="h-12 bg-[#171a21] border-b border-[#2a475e] px-3 sm:px-4 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <Gamepad2 className="w-5 h-5 text-[#66c0f4] shrink-0" />
               <span className="font-bold text-white text-sm sm:text-base truncate">
                 {playingGame.title}
+              </span>
+              <span className="px-2 py-0.5 rounded bg-[#101822] text-[#a4d007] text-xs font-semibold flex items-center gap-1 shrink-0">
+                <Clock className="w-3 h-3" />
+                {formatPlaytime(playtimeMap[playingGame.id] || 0)}
               </span>
             </div>
 
