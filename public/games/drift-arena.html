@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Night Drift Arena</title>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: #0d0f17;
+      font-family: system-ui, -apple-system, sans-serif;
+      color: #fff;
+    }
+    canvas { display: block; width: 100vw; height: 100vh; }
+    .hud {
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      justify-content: space-between;
+      pointer-events: none;
+      z-index: 10;
+    }
+    .panel {
+      background: rgba(15, 20, 32, 0.8);
+      border: 1px solid rgba(255, 77, 148, 0.4);
+      padding: 8px 14px;
+      border-radius: 10px;
+      backdrop-filter: blur(6px);
+    }
+    .score { font-size: 22px; font-weight: 900; color: #ff4d94; }
+    .combo { font-size: 13px; color: #00f5d4; font-weight: 700; }
+    .controls {
+      position: fixed;
+      bottom: 20px;
+      left: 18px;
+      right: 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      z-index: 10;
+      pointer-events: none;
+    }
+    .btn-group { display: flex; gap: 12px; pointer-events: auto; }
+    .ctrl-btn {
+      width: 68px;
+      height: 68px;
+      border-radius: 16px;
+      border: 2px solid rgba(255, 255, 255, 0.25);
+      background: rgba(255, 255, 255, 0.12);
+      color: #fff;
+      font-size: 24px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      backdrop-filter: blur(4px);
+    }
+    .ctrl-btn:active, .ctrl-btn.active {
+      background: rgba(255, 77, 148, 0.55);
+      border-color: #ff4d94;
+      transform: scale(0.94);
+    }
+    .gas-btn {
+      width: 78px;
+      height: 88px;
+      background: rgba(0, 245, 212, 0.2);
+      border-color: rgba(0, 245, 212, 0.5);
+      font-size: 15px;
+    }
+    .gas-btn.active {
+      background: rgba(0, 245, 212, 0.55);
+    }
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <div class="panel">
+      <div class="score" id="scoreEl">0 PTS</div>
+      <div class="combo" id="comboEl">ДРИФТ x1.0</div>
+    </div>
+    <div class="panel" style="text-align:right">
+      <div style="font-size:12px;color:#94a3b8">РЕКОРД</div>
+      <div style="font-size:18px;font-weight:800;color:#fff" id="bestEl">0</div>
+    </div>
+  </div>
+
+  <canvas id="game"></canvas>
+
+  <div class="controls">
+    <div class="btn-group">
+      <button class="ctrl-btn" id="leftBtn">◀</button>
+      <button class="ctrl-btn" id="rightBtn">▶</button>
+    </div>
+    <div class="btn-group">
+      <button class="ctrl-btn gas-btn" id="gasBtn">ГАЗ</button>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    let W = canvas.width = window.innerWidth;
+    let H = canvas.height = window.innerHeight;
+
+    window.addEventListener('resize', () => {
+      W = canvas.width = window.innerWidth;
+      H = canvas.height = window.innerHeight;
+    });
+
+    const keys = { left: false, right: false, gas: false };
+
+    function bindBtn(id, prop) {
+      const el = document.getElementById(id);
+      const start = (e) => { e.preventDefault(); keys[prop] = true; el.classList.add('active'); };
+      const end = (e) => { e.preventDefault(); keys[prop] = false; el.classList.remove('active'); };
+      el.addEventListener('touchstart', start, { passive: false });
+      el.addEventListener('touchend', end, { passive: false });
+      el.addEventListener('mousedown', start);
+      el.addEventListener('mouseup', end);
+      el.addEventListener('mouseleave', end);
+    }
+    bindBtn('leftBtn', 'left');
+    bindBtn('rightBtn', 'right');
+    bindBtn('gasBtn', 'gas');
+
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = true;
+      if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = true;
+      if (e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'Space') keys.gas = true;
+    });
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
+      if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
+      if (e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'Space') keys.gas = false;
+    });
+
+    const car = { x: 0, y: 0, vx: 0, vy: 0, angle: -Math.PI / 2, speed: 0 };
+    const skidMarks = [];
+    const particles = [];
+    const cones = [];
+
+    for (let i = 0; i < 18; i++) {
+      const a = (i / 18) * Math.PI * 2;
+      cones.push({ x: Math.cos(a) * 340, y: Math.sin(a) * 340 });
+    }
+
+    let score = 0;
+    let best = Number(localStorage.getItem('night_drift_best') || 0);
+    let combo = 1;
+    document.getElementById('bestEl').textContent = Math.floor(best);
+
+    function update() {
+      const turnRate = 0.068;
+      if (keys.left) car.angle -= turnRate;
+      if (keys.right) car.angle += turnRate;
+
+      const fx = Math.cos(car.angle);
+      const fy = Math.sin(car.angle);
+
+      if (keys.gas) {
+        car.vx += fx * 0.34;
+        car.vy += fy * 0.34;
+      }
+
+      // Сопротивление и боковой занос
+      car.vx *= 0.962;
+      car.vy *= 0.962;
+      car.x += car.vx;
+      car.y += car.vy;
+
+      const speed = Math.hypot(car.vx, car.vy);
+      const velAngle = Math.atan2(car.vy, car.vx);
+      let slip = Math.abs(Math.sin(car.angle - velAngle));
+
+      if (speed > 2.2 && slip > 0.28) {
+        combo = Math.min(10, combo + 0.02);
+        score += speed * slip * combo * 0.6;
+        if (score > best) {
+          best = score;
+          localStorage.setItem('night_drift_best', Math.floor(best));
+          document.getElementById('bestEl').textContent = Math.floor(best);
+        }
+
+        const rx = -fy * 11;
+        const ry = fx * 11;
+        const bx = car.x - fx * 16;
+        const by = car.y - fy * 16;
+
+        skidMarks.push({ x: bx + rx, y: by + ry, alpha: 0.55 });
+        skidMarks.push({ x: bx - rx, y: by - ry, alpha: 0.55 });
+        if (skidMarks.length > 500) skidMarks.splice(0, 2);
+
+        particles.push({
+          x: bx + (Math.random() - 0.5) * 14,
+          y: by + (Math.random() - 0.5) * 14,
+          vx: (Math.random() - 0.5) * 1.2,
+          vy: (Math.random() - 0.5) * 1.2,
+          r: 6 + Math.random() * 8,
+          alpha: 0.45
+        });
+      } else {
+        combo = Math.max(1, combo - 0.03);
+      }
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.r += 0.25;
+        p.alpha -= 0.015;
+        if (p.alpha <= 0) particles.splice(i, 1);
+      }
+
+      document.getElementById('scoreEl').textContent = Math.floor(score) + ' PTS';
+      document.getElementById('comboEl').textContent = 'ДРИФТ x' + combo.toFixed(1);
+    }
+
+    function draw() {
+      ctx.fillStyle = '#0d0f17';
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.save();
+      ctx.translate(W / 2 - car.x, H / 2 - car.y);
+
+      // Сетка асфальта
+      ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+      ctx.lineWidth = 1;
+      const grid = 80;
+      const startX = Math.floor((car.x - W) / grid) * grid;
+      const endX = car.x + W;
+      const startY = Math.floor((car.y - H) / grid) * grid;
+      const endY = car.y + H;
+      for (let x = startX; x < endX; x += grid) {
+        ctx.beginPath(); ctx.moveTo(x, startY); ctx.lineTo(x, endY); ctx.stroke();
+      }
+      for (let y = startY; y < endY; y += grid) {
+        ctx.beginPath(); ctx.moveTo(startX, y); ctx.lineTo(endX, y); ctx.stroke();
+      }
+
+      // Неоновое кольцо арены
+      ctx.beginPath();
+      ctx.arc(0, 0, 340, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255, 77, 148, 0.35)';
+      ctx.lineWidth = 6;
+      ctx.stroke();
+
+      // Конусы
+      for (const c of cones) {
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, 10, 0, Math.PI * 2);
+        ctx.fillStyle = '#ff6b00';
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, 4, 0, Math.PI * 2);
+        ctx.fillStyle = '#fff';
+        ctx.fill();
+      }
+
+      // Следы шин
+      for (const s of skidMarks) {
+        ctx.fillStyle = `rgba(0, 0, 0, ${s.alpha})`;
+        ctx.fillRect(s.x - 2, s.y - 2, 4, 4);
+      }
+
+      // Дым
+      for (const p of particles) {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(200, 220, 255, ${p.alpha})`;
+        ctx.fill();
+      }
+
+      // Машина
+      ctx.save();
+      ctx.translate(car.x, car.y);
+      ctx.rotate(car.angle);
+      ctx.fillStyle = '#ff2a85';
+      ctx.shadowColor = '#ff2a85';
+      ctx.shadowBlur = 16;
+      ctx.fillRect(-20, -11, 40, 22);
+      ctx.shadowBlur = 0;
+      // Лобовое стекло
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(2, -8, 10, 16);
+      // Фары
+      ctx.fillStyle = '#00f5d4';
+      ctx.fillRect(18, -9, 3, 5);
+      ctx.fillRect(18, 4, 3, 5);
+      ctx.restore();
+
+      ctx.restore();
+    }
+
+    function loop() {
+      update();
+      draw();
+      requestAnimationFrame(loop);
+    }
+    loop();
+  </script>
+</body>
+</html>
